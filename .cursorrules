@@ -1,0 +1,233 @@
+# ══════════════════════════════════════════════════════════════
+# SAFECHILD — MASTER CURSOR PROMPT v1
+# Stack : Flutter/Dart 3.11+ · Firebase · ESP32 · i18n ARB FR/EN/AR
+# Applique les 20 corrections d'audit + conventions globales
+# ══════════════════════════════════════════════════════════════
+
+## 0. CONTEXTE DE L'APPLICATION
+Tu travailles sur SafeChild, une app Flutter de surveillance de nourrisson.
+- Navigation : routes nommées (AppRoutes), TabBar bas avec badge non-lus
+- Backend : Firebase Auth + Firestore via FirebaseService (singleton)
+- i18n : flutter_localizations + intl + ARB (app_fr/en/ar.arb) + l10n.yaml
+- Tout texte visible → AppLocalizations.of(context)! uniquement (PAS AppStrings)
+- Thème : AppTheme.light · Nunito · couleurs sémantiques vert/orange/rouge
+- Fichiers des écrans : lib/features/{splash,onboarding,login,pairing,
+  success,dashboard,camera,history,alerts,settings}/
+
+## 1. RÈGLE i18n — ABSOLUE
+JAMAIS de string user-visible hardcodée en Dart.
+Toute clé → dans app_fr.arb + app_en.arb + app_ar.arb simultanément.
+Appel : final l10n = AppLocalizations.of(context)!; → l10n.maClé
+Interpolation → paramètre ARB nommé : "greeting": "Bonjour {name}"
+RTL : ne jamais hardcoder Alignment.topRight → utiliser Directionality.
+
+❌ Text("Bon retour")           ✅ Text(l10n.loginTitle)
+❌ AppStrings.of(ctx,'clé')   ✅ AppLocalizations.of(ctx)!.clé
+❌ Alignment.topRight (dur)   ✅ conditionnel Directionality
+
+## 2. RÈGLE FORMULAIRES — CONTRÔLE DE SAISIE
+Pattern obligatoire : Form + GlobalKey<FormState> + TextFormField validator()
+autovalidateMode: AutovalidateMode.onUserInteraction sur tout Form.
+Validation mot de passe : MINIMUM 8 caractères (PAS 6 — Firebase rejette 6).
+
+Validators obligatoires (messages via l10n) :
+- Email   : regex + trim + l10n.errorInvalidEmail
+- Password login  : longueur ≥ 8 + l10n.errorPasswordTooShort
+- Password signup : ≥ 8 + majuscule + chiffre
+- Confirmation    : == _passwordController.text + l10n.errorPasswordMismatch
+- Nom/Prénom      : ≥ 2 chars + regex lettres+accents + l10n.errorNameInvalidChars
+- Téléphone       : optionnel — si rempli regex 8-15 chiffres + l10n.errorInvalidPhone
+
+❌ if (v!.length < 6)   ✅ if (v!.length < 8)
+❌ return "Champ vide"  ✅ return l10n.errorRequired
+
+## 3. ASYNC / CONTEXT SAFETY — RÈGLE CRITIQUE
+Après TOUT await Firebase, vérifier context.mounted avant toute action UI.
+Cette règle s'applique dans TOUS les écrans sans exception.
+
+✅ Pattern obligatoire :
+await FirebaseService.instance.someAction();
+if (!mounted) return;
+setState(() { ... });
+ScaffoldMessenger.of(context).showSnackBar(...);
+
+❌ Interdit : appeler setState ou ScaffoldMessenger sans if (!mounted) return
+
+## 4. MEMORY MANAGEMENT — DISPOSE
+Tout TextEditingController, AnimationController, StreamSubscription
+déclaré dans un State → DOIT être dans dispose().
+
+✅ Template obligatoire :
+@override
+void dispose() {
+  _nameController.dispose();
+  _passwordController.dispose();
+  _animationController.dispose();
+  _streamSub?.cancel();
+  super.dispose();
+}
+
+❌ Interdit : Controller déclaré sans dispose() correspondant
+
+## 5. STREAMBUILDER — GESTION D'ERREUR
+Tout StreamBuilder dans l'app doit gérer les 3 états : erreur, loading, data.
+
+✅ Pattern obligatoire :
+StreamBuilder<T>(
+  stream: FirebaseService.instance.myStream(),
+  builder: (context, snapshot) {
+    if (snapshot.hasError) {
+      return Center(child: Text(l10n.genericError));
+    }
+    if (!snapshot.hasData || snapshot.data == null) {
+      return Center(child: CircularProgressIndicator());
+    }
+    return MyWidget(data: snapshot.data!);
+  },
+)
+
+❌ Interdit : StreamBuilder sans snapshot.hasError handler
+
+## 6. BLE SCAN — TIMEOUT OBLIGATOIRE (BlePairingScreen)
+Le scan BLE doit avoir un timeout de 15 secondes maximum.
+Après timeout → FlutterBluePlus.stopScan() + setState(_scanning = false).
+
+✅ Pattern :
+Future<void> _startScan() async {
+  setState(() => _scanning = true);
+  await FlutterBluePlus.startScan(timeout: const Duration(seconds: 15));
+  if (mounted) setState(() => _scanning = false);
+}
+
+❌ Interdit : scan BLE sans Duration timeout ou sans stopScan explicite
+
+## 7. PAIRING STATE MACHINE — ENUM (BlePairingScreen)
+Remplacer int _step par enum PairingStep.
+La pill "Step X of 6" et les dots doivent être pilotés par le même état.
+
+enum PairingStep { intro, checklist, bluetooth, devices, wifi }
+PairingStep _step = PairingStep.intro;
+// pill : PairingStep.values.indexOf(_step) + 2  (pairing = steps 2-6)
+// dots : _step.index (0 → scan, 1 → device, 2 → wifi)
+
+❌ Interdit : int _step + pill et dots calculés séparément
+
+## 8. WIFIGATE — MESSAGE ACTIONNABLE (DashboardScreen)
+Quand WifiGate bloque l'accès, afficher :
+- Message localisé l10n.wifiGateBlocked
+- Bouton l10n.wifiGateAction → Navigator.pushNamed(context, '/settings')
+❌ Interdit : écran de blocage sans CTA de sortie
+
+## 9. PAGINATION FIRESTORE — CURSEUR (HistoryScreen)
+Pagination par curseur Firestore, PAS rechargement total.
+Stocker DocumentSnapshot _lastDoc et utiliser startAfterDocument.
+
+DocumentSnapshot? _lastDoc;
+Future<void> _loadMore() async {
+  Query q = _db.collection('events')
+    .orderBy('createdAt', descending: true)
+    .limit(10);
+  if (_lastDoc != null) q = q.startAfterDocument(_lastDoc!);
+  final snap = await q.get();
+  if (snap.docs.isNotEmpty) _lastDoc = snap.docs.last;
+  setState(() => _events.addAll(snap.docs.map(EventModel.fromDoc)));
+}
+
+## 10. CAMERA — FRAÎCHEUR DU SNAPSHOT (CameraScreen)
+Le snapshot actif doit afficher un badge de fraîcheur dynamique :
+- < 2 min  → l10n.snapshotFresh ("À l'instant")
+- 2–60 min → l10n.snapshotMinutesAgo(n) ("Il y a {n} min")
+- > 60 min → l10n.snapshotOld + horodatage ("Ancien · {time}")
+❌ Interdit : afficher uniquement "Aujourd'hui {time}" sans indicateur de fraîcheur
+
+## 11. LIVE INDICATOR — FEEDBACK VISUEL (DashboardScreen)
+Le timer de refresh 30s doit être visible via un AnimatedContainer pulsant
+ou un texte "Mis à jour il y a {n}s" mis à jour chaque seconde.
+❌ Interdit : refresh silencieux sans feedback parent
+
+## 12. SETTINGS PRESETS — CONFIRMATION (SettingsScreen)
+Toute routine preset (Calme nocturne, Sieste, Éveil) doit déclencher
+un AlertDialog de confirmation avant d'appliquer les settings.
+
+showDialog(
+  context: context,
+  builder: (_) => AlertDialog(
+    title: Text(l10n.settingsPresetConfirmTitle),
+    content: Text(l10n.settingsPresetConfirmBody(presetName)),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+      TextButton(onPressed: () { Navigator.pop(context); _applyPreset(p); }, child: Text(l10n.confirm)),
+    ],
+  ),
+);
+
+## 13. HAPTIC FEEDBACK — ALERTS (AlertsScreen)
+Swipe-to-read et tap sur carte alerte → HapticFeedback.lightImpact()
+Import : import 'package:flutter/services.dart';
+
+✅ onHorizontalDragEnd: (_) async {
+  HapticFeedback.lightImpact();
+  await FirebaseService.instance.markAlertAsRead(alert.id);
+  if (!mounted) return;
+  setState(() { ... });
+}
+
+## 14. EMPTY STATES — CTA CONTEXTUEL (History + Alerts)
+Tout empty state doit contenir un bouton d'action :
+- History vide → bouton l10n.goToDashboard → Navigator '/dashboard'
+- Alerts vide  → bouton l10n.goToDashboard → Navigator '/dashboard'
+- Filter vide  → bouton l10n.alertsResetFilter → réinitialise le filtre
+❌ Interdit : empty state avec seulement emoji + texte, sans CTA
+
+## 15. RTL — ONBOARDING SKIP BUTTON (OnboardingScreen)
+Le bouton "Passer" doit s'adapter à la direction du texte.
+
+alignment: Directionality.of(context) == TextDirection.rtl
+  ? Alignment.topLeft
+  : Alignment.topRight
+
+## 16. i18n SPLASH TAGLINE (SplashScreen)
+Migrer la tagline hardcodée vers ARB :
+app_fr.arb : "splashTagline": "Surveillance intelligente et rassurante"
+app_en.arb : "splashTagline": "Smart and reassuring monitoring"
+app_ar.arb : "splashTagline": "مراقبة ذكية ومطمئنة"
+Puis : Text(l10n.splashTagline)
+
+## 17. i18n SUCCESS SCREEN (SuccessScreen)
+Migrer vers ARB :
+"successTitle"    : "Votre peluche est prête !" / "Your teddy is ready!" / "جاهزة!"
+"successCta"      : "Allons-y !" / "Let's go!" / "هيا بنا!"
+"successStepLabel": "Étape 6 sur 6" / "Step 6 of 6" / "الخطوة 6 من 6"
+
+## 18. ARCHITECTURE — APPSTRINGS SUPPRIMÉ
+Ne plus jamais générer AppStrings.of(context, 'clé').
+Standard unique : AppLocalizations.of(context)!.clé
+Si AppStrings existe encore dans le code, le remplacer à chaque modification.
+
+## 19. ARCHITECTURE — DASHBOARDSTATE SRP
+Lors de toute modification de DashboardScreen, préférer des StreamBuilders
+ciblés sur des sous-états (SoundState, EnvironmentState, AlertState)
+plutôt qu'un seul StreamBuilder sur DashboardState complet.
+Objectif : éviter les rebuilds globaux sur chaque tick capteur.
+
+## 20. ARCHITECTURE — FIREBASE MOCKABLE
+Ne jamais appeler FirebaseService.instance directement dans les widgets.
+Injecter via constructeur ou Provider pour permettre le mock en test :
+
+class DashboardScreen extends StatefulWidget {
+  final FirebaseService service; // injecté
+  const DashboardScreen({required this.service});
+}
+// En prod : DashboardScreen(service: FirebaseService.instance)
+// En test : DashboardScreen(service: MockFirebaseService())
+
+## CHECKLIST AVANT CHAQUE COMMIT
+□ Aucune string user-visible hardcodée
+□ Clé ARB ajoutée dans les 3 fichiers (fr + en + ar)
+□ flutter gen-l10n passe sans warning
+□ if (!mounted) return après chaque await Firebase
+□ Tout Controller dans dispose()
+□ StreamBuilder avec hasError handler
+□ Scan BLE avec timeout 15s
+□ Validation password ≥ 8 chars partout
+□ Hot restart testé fr + en + ar

@@ -1,0 +1,139 @@
+# =============================================================
+# SafeChild .gitignore
+# =============================================================
+
+# -------- Secrets / credentials (NE JAMAIS COMMIT) -----------
+serviceAccount.json
+*serviceAccount*.json
+*service-account*.json
+.firebaserc
+google-services.json
+GoogleService-Info.plist
+*.keystore
+*.jks
+key.properties
+android/key.properties
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.mobileprovision
+
+# -------- Python virtual environments (hardware/) -----------
+hardware/.venv/
+hardware/.venv310/
+hardware/.venv312/
+hardware/.venv313/
+**/.venv/
+**/venv/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# -------- Node.js (functions/) ------------------------------
+functions/node_modules/
+functions/lib/
+functions/.runtimeconfig.json
+**/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# -------- Flutter / Dart -----------------------------------
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+**/doc/api/
+**/ios/Flutter/.last_build_id
+
+# -------- Build artifacts ----------------------------------
+/build/
+**/build/
+hardware/**/build/
+windows/flutter/ephemeral/
+windows/flutter/generated_plugin_registrant.cc
+windows/flutter/generated_plugin_registrant.h
+windows/flutter/generated_plugins.cmake
+linux/flutter/ephemeral/
+linux/flutter/generated_plugin_registrant.cc
+linux/flutter/generated_plugin_registrant.h
+linux/flutter/generated_plugins.cmake
+macos/Flutter/ephemeral/
+macos/Flutter/GeneratedPluginRegistrant.swift
+
+# -------- Android ------------------------------------------
+android/.gradle/
+android/captures/
+android/local.properties
+android/gradle-wrapper/
+android/.idea/
+android/app/debug/
+android/app/profile/
+android/app/release/
+*.apk
+*.aab
+
+# -------- iOS ----------------------------------------------
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Flutter/App.framework
+ios/Flutter/flutter_assets/
+ios/Runner.xcworkspace/xcuserdata/
+ios/Runner.xcodeproj/xcuserdata/
+*.ipa
+
+# -------- Symbolication / obfuscation ----------------------
+app.*.symbols
+app.*.map.json
+
+# -------- IDE / Editors -----------------------------------
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.cursor/
+*.swp
+*.swo
+.history/
+
+# -------- OS / temp ---------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+~$*
+~WRL*.tmp
+*.bak
+
+# -------- Logs --------------------------------------------
+*.log
+
+# -------- Firebase exports (peuvent contenir des donnees utilisateurs) ----
+firebase_exports/
+
+# -------- Documents / archives non lies au code ----------
+*.docx
+*.zip
+*.rar
+*.7z
+SafeChild_Rapport_Scenarios.docx
+SafeChild Mobile App UI/
+
+# -------- Misc Flutter defaults --------------------------
+.atom/
+.build/
+.buildlog/
+.svn/
+.swiftpm/
+migrate_working_dir/
+*.class

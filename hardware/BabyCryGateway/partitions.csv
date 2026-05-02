@@ -1,0 +1,9 @@
+# BabyCryGateway — flash 4 Mo : partition application large (~3 Mo).
+# Le schéma « default » de l’ESP32 ne laisse qu’~1,25 Mo d’app ; ce firmware dépasse cette taille.
+# Référence : huge_app (Arduino-ESP32). Pas d’OTA ; reflasher entièrement si besoin.
+# Important : Arduino vérifie la taille max selon Tools > Partition Scheme. Utiliser « Huge APP »
+# (voir sketch.json pour l’IDE 2) ; sinon erreur « Sketch too big » même avec ce fichier.
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     0x9000,  0x5000,
+phy_init, data, phy,     0xf000,  0x1000,
+factory,  app,  factory, 0x10000, 0x300000,
